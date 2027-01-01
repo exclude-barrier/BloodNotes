@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# GitHub does not know Blood yet, so its language bar would only show the website and the C glue.
+website/** linguist-detectable=false
+*.c linguist-detectable=false
