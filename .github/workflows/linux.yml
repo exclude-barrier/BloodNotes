@@ -1,0 +1,66 @@
+name: Linux
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 lld-19 pkg-config unzip \
+            libwayland-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
+            libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libvulkan-dev \
+            mesa-vulkan-drivers xvfb imagemagick x11-utils fonts-dejavu-core
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+
+      - name: Install wgpu-native
+        run: |
+          curl -fsSL -o /tmp/wgpu.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          sudo unzip -q /tmp/wgpu.zip 'include/*' 'lib/*' -d /usr/local
+          sudo ldconfig
+
+      - name: Install Blood
+        run: |
+          curl -fsSL -o /tmp/install.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh
+          sh /tmp/install.sh --version 0.0.30
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - run: blood check
+      - run: blood test
+      - run: blood build --release blood_notes.main -o blood-notes
+
+      - name: Open the window
+        env:
+          BLOOD_NOTES_PATH: /tmp/notes/notes.json
+          LANG: en_US.UTF-8
+        run: |
+          Xvfb :99 -screen 0 1000x700x24 &
+          export DISPLAY=:99
+          sleep 2
+          ./blood-notes > app.log 2>&1 &
+          app=$!
+          sleep 15
+          import -window root window.png || true
+          cat app.log
+          kill -0 "$app"
+          xwininfo -root -tree | grep "Blood Notes"
+          test "$(identify -format %k window.png)" -gt 10
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blood-notes-linux-x86_64
+          path: |
+            blood-notes
+            window.png
+            app.log

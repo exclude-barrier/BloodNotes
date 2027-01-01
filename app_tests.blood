@@ -168,7 +168,7 @@ test "an unreadable file opens a locked window and is never overwritten" {
         send(mut s, .Save)
         assert std.sys.Fs.read_text("/notes.json")? == "{broken"
         assert !std.sys.Fs.exists("/notes.json.bak")?
-        assert s.status.contains("gesperrt")
+        assert status_line(s).contains("gesperrt")
     }
 }
 
@@ -355,4 +355,20 @@ test "long titles and the lock notice stay inside the smallest window" {
     let ti = w.slab.shown.presented[b]
     std.test.assert_msg(st.x + st.w <= 621.0 && st.y + st.h <= 401.0, "status x=${st.x} y=${st.y} w=${st.w} h=${st.h}")
     std.test.assert_msg(ti.x + ti.w <= 281.0, "title x=${ti.x} w=${ti.w} h=${ti.h}")
+}
+
+test "the English window speaks English" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        s.english = true
+        send(mut s, .TitleChange(" "))
+        assert status_line(s) == "Not saved"
+        send(mut s, .Save)
+        assert status_line(s) == "The title must not be empty."
+        send(mut s, .TitleChange("First"))
+        send(mut s, .Save)
+        assert status_line(s) == "Saved."
+        s.locked = true
+        assert status_line(s).contains("saving is blocked")
+    }
 }

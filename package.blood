@@ -11,7 +11,8 @@ Package {
     caps: [.Fs, .Env, .Clock]
     // Kein zusätzliches Konsolenfenster neben der App.
     ffi: Ffi {
-        symbols: ["blood_notes_session_dirty"]
+        symbols: ["blood_notes_session_dirty", "blood_notes_german"]
+        linux: Link { c_sources: ["linux/session.c"] }
         windows: Link {
             c_sources: ["win/session_end.c"]
             libs: ["user32", "comctl32"]

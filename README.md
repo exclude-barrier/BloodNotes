@@ -1,19 +1,22 @@
 # Blood Notes
 
-Lokale Notizen-App für Windows, geschrieben in [Blood](https://github.com/anomalyco/blood) mit dem nativen Paket `ui`.
+**English** | [Deutsch](README.de.md)
 
-## Funktionen
+A local notes app for Windows, written in [Blood](https://github.com/anomalyco/blood) with its native `ui` package. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/en/)
 
-- Notizen mit Titel, mehrzeiligem Text und Tags anlegen, bearbeiten und löschen
-- Suche über Titel, Text und Tags, ohne Unterscheidung von Groß- und Kleinschreibung
-- Liste nach letzter Änderung sortiert
-- Rückfrage vor dem Löschen und bevor ungespeicherte Änderungen verloren gehen (Notizwechsel, neue Notiz, Fenster schließen)
+## Features
 
-Tasten: `Strg+N` neue Notiz, `Strg+S` speichern, `Esc` Dialog abbrechen.
+- Create, edit and delete notes with a title, multi-line text and tags
+- Case-insensitive search across titles, text and tags
+- List sorted by last change
+- Asks before deleting and before unsaved changes are lost (switching notes, new note, closing the window)
+- Interface in English and German: German when Windows is displayed in German, English otherwise
 
-## Bauen und starten
+Keys: `Ctrl+N` new note, `Ctrl+S` save, `Esc` cancel a dialog.
 
-Voraussetzungen: Blood 0.0.30, LLVM/Clang mit `lld-link`, Visual Studio Build Tools und Windows SDK. Die geprüften Versionen stehen in [docs/spike.md](docs/spike.md).
+## Build and run
+
+You need Blood 0.0.30, LLVM/Clang with `lld-link`, the Visual Studio Build Tools and the Windows SDK. The versions we tested are listed in [docs/spike.md](docs/spike.md) (German).
 
 ```powershell
 blood test
@@ -21,25 +24,25 @@ blood build --release blood_notes.main -o blood-notes.exe
 .\blood-notes.exe
 ```
 
-## Daten
+## Data
 
-Die Notizen liegen in `%LOCALAPPDATA%\Blood-Notes\notes.json`. Die Umgebungsvariable `BLOOD_NOTES_PATH` legt einen anderen Pfad fest.
+Notes are stored in `%LOCALAPPDATA%\Blood-Notes\notes.json`. Set the environment variable `BLOOD_NOTES_PATH` to use a different path.
 
-Vor jedem Speichern wird der vorige Stand nach `notes.json.bak` kopiert. Ist die Datei nicht lesbar, startet die App leer und sperrt das Speichern, damit nichts überschrieben wird. Dann die App schließen, `notes.json` reparieren oder durch die `.bak` ersetzen und neu starten.
+Before every save, the previous state is copied to `notes.json.bak`. If the file cannot be read, the app starts empty and blocks saving so that nothing is overwritten. In that case close the app, repair `notes.json` or replace it with the `.bak` file, and start again.
 
-## Grenzen
+## Limitations
 
-- Kein automatisches Speichern.
-- Die App am besten nur einmal öffnen. Hat ein zweites Fenster oder ein anderes Programm die Datei geändert, verweigert die App das Speichern, statt sie zu überschreiben.
-- Beim Herunterfahren, Neustarten oder Abmelden hält Blood Notes das Sitzungsende bei ungespeicherten Änderungen an und zeigt die Verwerfen-Rückfrage. Mit „Trotzdem herunterfahren“ kann Windows die App dennoch beenden; der ungespeicherte Entwurf geht dann verloren.
-- Der Texteditor scrollt mit dem Cursor, nicht mit dem Mausrad. `Bild auf`/`Bild ab` fehlen. Beides ist eine Lücke in `ui` 0.1.0.
-- Datumsangaben nutzen die beim Start gültige Zeitzone, auch für Notizen aus der anderen Hälfte des Jahres (Sommer-/Winterzeit).
-- Blood ist pre-alpha, Windows wird dort als experimentell geführt.
+- No autosave.
+- Open the app only once if possible. If a second window or another program has changed the file, the app refuses to save instead of overwriting it.
+- When Windows shuts down, restarts or signs out, Blood Notes holds it back if there are unsaved changes and asks whether to discard them. "Shut down anyway" can still end the app, and the unsaved draft is then lost.
+- The text editor scrolls with the cursor, not with the mouse wheel. `Page Up`/`Page Down` are missing. Both are gaps in `ui` 0.1.0.
+- Dates use the time zone offset at startup, also for notes from the other half of the year (daylight saving time).
+- Blood is pre-alpha and lists Windows as experimental.
 
-## Stand
+## Status
 
-Version 0.1. In Arbeit ist 0.2: Markdown direkt im Text, eine `.md`-Datei je Notiz und ein neues Design. Der Entwurf steht in [docs/superpowers/specs](docs/superpowers/specs/2027-01-01-roter-faden-design.md).
+Version 0.1. Version 0.2 is in progress: Markdown rendered while you write, one `.md` file per note and a new design. The design document is in [docs/superpowers/specs](docs/superpowers/specs/2027-01-01-roter-faden-design.md) (German).
 
-## Lizenz
+## License
 
-[MIT](LICENSE). Blood Notes ist ein unabhängiges Projekt und gehört nicht zu Anomaly, den Entwicklern der Sprache Blood.
+[MIT](LICENSE). Blood Notes is an independent project and not part of Anomaly, the makers of the Blood language.

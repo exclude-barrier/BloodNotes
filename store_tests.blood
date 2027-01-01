@@ -68,6 +68,17 @@ test "saving again keeps the previous file as backup" {
     }
 }
 
+test "without LOCALAPPDATA the notes go to the XDG data folder" {
+    let flavor = std.path.host_flavor()
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/home/a")
+        let share = std.path.join_in(flavor, "/home/a", ".local/share")
+        assert default_path() == std.path.join_in(flavor, std.path.join_in(flavor, share, "blood-notes"), "notes.json")
+        std.sys.Env.Test.set("XDG_DATA_HOME", "/data")
+        assert default_path() == std.path.join_in(flavor, std.path.join_in(flavor, "/data", "blood-notes"), "notes.json")
+    }
+}
+
 test "path override is honored" {
     provide { std.sys.Env.Test } {
         std.sys.Env.Test.set("BLOOD_NOTES_PATH", "C:\\notes\\test.json")

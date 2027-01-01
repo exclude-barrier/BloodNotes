@@ -2,6 +2,7 @@ namespace blood_notes
 
 priv extern service SessionEnd {
     fn set_dirty(dirty: u8) -> u8 = "blood_notes_session_dirty"
+    fn german() -> u8 = "blood_notes_german"
 }
 
 priv fn sync_session_end(s: State) needs { SessionEnd } {
@@ -20,6 +21,7 @@ pub fn main() -> u8 {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, ui.WindowHost, SessionEnd } {
         let .Some(s) = open_state(default_path()) else { return 2u8 }
         s.zone = std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0
+        s.english = SessionEnd.german() == 0
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         while r.next(

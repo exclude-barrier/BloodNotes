@@ -10,6 +10,14 @@ pub fn default_path() -> str needs { std.sys.Env } {
         let dir = std.path.join_in(std.path.host_flavor(), base, "Blood-Notes")
         return std.path.join_in(std.path.host_flavor(), dir, "notes.json")
     }
+    let flavor = std.path.host_flavor()
+    let share = std.sys.Env.var_non_empty("XDG_DATA_HOME")
+    if share is .None && std.sys.Env.var_non_empty("HOME") is .Some(home) {
+        share = .Some(std.path.join_in(flavor, home, ".local/share"))
+    }
+    if share is .Some(base) {
+        return std.path.join_in(flavor, std.path.join_in(flavor, base, "blood-notes"), "notes.json")
+    }
     "notes.json"
 }
 

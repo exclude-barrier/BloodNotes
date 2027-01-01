@@ -5,10 +5,17 @@
 
 static HWND window;
 
+/* Whether Windows is displayed in German. */
+uint8_t blood_notes_german(void) {
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+}
+
 static LRESULT CALLBACK session_end(HWND hwnd, UINT msg, WPARAM w, LPARAM l,
                                     UINT_PTR id, DWORD_PTR dirty) {
     if (msg == WM_QUERYENDSESSION && dirty) {
-        ShutdownBlockReasonCreate(hwnd, L"Ungespeicherte \u00c4nderungen in Blood Notes");
+        ShutdownBlockReasonCreate(hwnd, blood_notes_german()
+            ? L"Ungespeicherte \u00c4nderungen in Blood Notes"
+            : L"Unsaved changes in Blood Notes");
         PostMessageW(hwnd, WM_CLOSE, 0, 0);
         return FALSE;
     }

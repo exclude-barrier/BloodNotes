@@ -5,6 +5,7 @@
 
 #ifndef WITHOUT_SESSION_GUARD
 uint8_t blood_notes_session_dirty(uint8_t dirty);
+uint8_t blood_notes_german(void);
 #endif
 
 static unsigned close_count;
@@ -64,7 +65,9 @@ int main(void) {
     WCHAR reason[256];
     DWORD size = ARRAYSIZE(reason);
     CHECK(ShutdownBlockReasonQuery(hwnd, reason, &size));
-    CHECK(wcscmp(reason, L"Ungespeicherte \u00c4nderungen in Blood Notes") == 0);
+#ifndef WITHOUT_SESSION_GUARD
+    CHECK(wcscmp(reason, blood_notes_german() ? L"Ungespeicherte \u00c4nderungen in Blood Notes" : L"Unsaved changes in Blood Notes") == 0);
+#endif
     CHECK(!query(hwnd, ENDSESSION_LOGOFF) && close_count == 2);
     set_dirty(0);
     CHECK(!has_reason(hwnd));
