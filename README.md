@@ -13,7 +13,7 @@
   <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="https://bloodnotes.cloudfiebig.de/">Website</a> · <a href="#build-and-run">Build</a> · <a href="#what-is-next">What is next</a>
 </p>
 
-<p align="center">A small native notes app, written in <a href="https://github.com/anomalyco/blood">Blood</a>.<br>One program, no browser engine, no account, no cloud.</p>
+<p align="center">A small native notes app, written in <a href="https://github.com/anomalyco/blood">Blood
 
 ![Blood Notes with a list of notes on the left and the open note on the right](docs/images/app-en.png)
 
