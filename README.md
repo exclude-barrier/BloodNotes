@@ -1,20 +1,54 @@
-# Blood Notes
+<p align="center">
+  <a href="https://bloodnotes.cloudfiebig.de/"><img src="docs/images/banner.svg" alt="Blood Notes" width="100%"></a>
+</p>
 
-**English** | [Deutsch](README.de.md)
+<p align="center">
+  <a href="https://github.com/anomalyco/blood"><img src="https://img.shields.io/badge/Written_in-Blood-dc1f3a?style=flat-square&labelColor=141414" alt="Written in Blood"></a>
+  <a href="https://github.com/exclude-barrier/blood-notes/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/exclude-barrier/blood-notes/linux.yml?branch=main&style=flat-square&label=Linux%20build&labelColor=141414" alt="Linux build"></a>
+  <img src="https://img.shields.io/badge/Windows_%7C_Linux-dc1f3a?style=flat-square" alt="Windows | Linux">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-dc1f3a?style=flat-square&labelColor=141414" alt="MIT license"></a>
+</p>
 
-A local notes app for Windows and Linux, written in [Blood](https://github.com/anomalyco/blood) with its native `ui` package. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/)
+<p align="center">
+  <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="https://bloodnotes.cloudfiebig.de/">Website</a> · <a href="#build-and-run">Build</a> · <a href="#what-is-next">What is next</a>
+</p>
 
-## Features
+<p align="center">A small native notes app, written in <a href="https://github.com/anomalyco/blood">Blood</a>.<br>One program, no browser engine, no account, no cloud.</p>
 
-- Create, edit and delete notes with a title, multi-line text and tags
-- Case-insensitive search across titles, text and tags
-- List sorted by last change
-- Asks before deleting and before unsaved changes are lost (switching notes, new note, closing the window)
-- Interface in English and German: German when the system language is German, English otherwise
+![Blood Notes with a list of notes on the left and the open note on the right](docs/images/app-en.png)
 
-Keys: `Ctrl+N` new note, `Ctrl+S` save, `Esc` cancel a dialog.
+## What it does
+
+- **Keeps it simple:** a title, multi-line text and tags. The note you changed last is on top.
+- **Finds notes as you type:** search covers titles, text and tags and ignores upper and lower case.
+- **Looks after your text:** it asks before unsaved changes are lost, on Windows even at shutdown.
+- **Makes a backup:** the previous state is kept as a `.bak` file before every save.
+- **Never overwrites blindly:** if the file is damaged or another program changed it, saving is blocked.
+- **Speaks two languages:** German when your system is German, English otherwise.
+
+| Key | Action |
+|---|---|
+| `Ctrl+N` | New note |
+| `Ctrl+S` | Save |
+| `Esc` | Cancel a dialog |
+
+## What is next
+
+> [!NOTE]
+> This is the design for version 0.2. It is **not in the app yet**.
+
+![Design for version 0.2 with a red thread beside the text](docs/images/design-en.png)
+
+- **Markdown in place:** text looks finished while you write. Only the paragraph with the cursor shows its symbols.
+- **The red thread:** a line beside the text with a knot at every heading. A click jumps there.
+- **Plain files:** one `.md` file per note that other programs can open too.
+- **Autosave** and ready-made downloads.
+
+The [design document](docs/superpowers/specs/2027-01-01-roter-faden-design.md) is in German.
 
 ## Build and run
+
+There are no ready-made downloads yet, so you build the app yourself.
 
 ### Windows
 
@@ -26,7 +60,8 @@ blood build --release blood_notes.main -o blood-notes.exe
 .\blood-notes.exe
 ```
 
-### Linux
+<details>
+<summary><b>Linux</b></summary>
 
 You need Blood 0.0.30, Clang 19 or newer, `wgpu-native` v29 in `/usr/local`, a Vulkan driver and a few development packages. [linux.yml](.github/workflows/linux.yml) installs all of them on Ubuntu 24.04 and builds the app on every change. On Linux the app has been tested only there, not yet by hand.
 
@@ -34,6 +69,8 @@ You need Blood 0.0.30, Clang 19 or newer, `wgpu-native` v29 in `/usr/local`, a V
 blood build --release blood_notes.main -o blood-notes
 ./blood-notes
 ```
+
+</details>
 
 ## Data
 
@@ -49,10 +86,6 @@ Before every save, the previous state is copied to `notes.json.bak`. If the file
 - The text editor scrolls with the cursor, not with the mouse wheel. `Page Up`/`Page Down` are missing. Both are gaps in `ui` 0.1.0.
 - Dates use the time zone offset at startup, also for notes from the other half of the year (daylight saving time).
 - Blood is pre-alpha and lists Windows as experimental.
-
-## Status
-
-Version 0.1. Version 0.2 is in progress: Markdown rendered while you write, one `.md` file per note and a new design. The design document is in [docs/superpowers/specs](docs/superpowers/specs/2027-01-01-roter-faden-design.md) (German).
 
 ## License
 
