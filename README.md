@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-A local notes app for Windows and Linux, written in [Blood](https://github.com/anomalyco/blood) with its native `ui` package. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/en/)
+A local notes app for Windows and Linux, written in [Blood](https://github.com/anomalyco/blood) with its native `ui` package. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/)
 
 ## Features
 

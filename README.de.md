@@ -2,7 +2,7 @@
 
 [English](README.md) | **Deutsch**
 
-Lokale Notizen-App für Windows und Linux, geschrieben in [Blood](https://github.com/anomalyco/blood) mit dem nativen Paket `ui`. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/)
+Lokale Notizen-App für Windows und Linux, geschrieben in [Blood](https://github.com/anomalyco/blood) mit dem nativen Paket `ui`. Website: [bloodnotes.cloudfiebig.de](https://bloodnotes.cloudfiebig.de/de/)
 
 ## Funktionen
 
