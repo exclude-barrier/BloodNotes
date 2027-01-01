@@ -1,0 +1,16 @@
+# Läuft hinter dem Nginx Proxy Manager und öffnet selbst keinen Port.
+# Proxy Host: bloodnotes.cloudfiebig.de -> http://bloodnotes-web:80
+services:
+  web:
+    image: nginx:1.31-alpine
+    container_name: bloodnotes-web
+    restart: unless-stopped
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-npm_dyndns_proxy}

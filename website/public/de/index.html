@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood Notes: Notizen für Windows und Linux, geschrieben in Blood</title>
+<meta name="description" content="Eine lokale Notizen-App für Windows und Linux. Ohne Konto, ohne Cloud, quelloffen unter MIT-Lizenz.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="canonical" href="https://bloodnotes.cloudfiebig.de/de/">
+<link rel="alternate" hreflang="en" href="https://bloodnotes.cloudfiebig.de/">
+<link rel="alternate" hreflang="de" href="https://bloodnotes.cloudfiebig.de/de/">
+<link rel="alternate" hreflang="x-default" href="https://bloodnotes.cloudfiebig.de/">
+<meta property="og:title" content="Blood Notes">
+<meta property="og:description" content="Eine lokale Notizen-App für Windows und Linux, geschrieben in Blood.">
+<meta property="og:url" content="https://bloodnotes.cloudfiebig.de/de/">
+<link rel="icon" href="/favicon.svg">
+<link rel="preload" href="/fonts/kinky-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=4">
+<script src="/blood.js?v=1" defer></script>
+<script src="/demo.js?v=3" defer></script>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt</a>
+<nav class="lang" aria-label="Sprache"><a href="/" lang="en" hreflang="en">English</a><span aria-current="page">Deutsch</span></nav>
+<main id="inhalt">
+
+<section id="start" class="knot">
+  <h1><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0C12 0 0 14 0 21a12 11 0 0 0 24 0C24 14 12 0 12 0Z"/></svg>Blood Notes</h1>
+  <p class="lead">Notizen für Windows und Linux. Sie liegen <mark>auf deinem Rechner</mark> und sonst nirgends. Kein Konto, keine Cloud.</p>
+  <p class="links"><a href="https://github.com/exclude-barrier/blood-notes">Quellcode auf GitHub</a><a href="#bauen">Selbst bauen</a></p>
+  <p class="quiet">Version 0.1. Fertige Downloads gibt es noch nicht, sie sind für 0.2 geplant.</p>
+</section>
+
+<section id="kann" class="knot">
+  <h2>Was 0.1 kann</h2>
+  <ul class="tasks">
+    <li>Notizen mit Titel, mehrzeiligem Text und Tags</li>
+    <li>Suche über Titel, Text und Tags</li>
+    <li>Rückfrage, bevor ungespeicherte Änderungen verloren gehen, unter Windows auch beim Herunterfahren</li>
+    <li>Sicherungskopie vor jedem Speichern</li>
+    <li>Ist die Datei beschädigt oder von außen geändert, wird sie nicht überschrieben</li>
+  </ul>
+</section>
+
+<section id="entwurf" class="knot">
+  <h2>Woran wir bauen: 0.2</h2>
+  <p>Markdown erscheint beim Schreiben schon fertig gesetzt. Nur der Absatz mit dem Cursor zeigt seine Zeichen. Jede Notiz wird eine normale <code>.md</code>-Datei, die auch andere Programme öffnen.</p>
+  <figure>
+    <div class="app" role="img" aria-label="Entwurf der Version 0.2: links die Notizliste, rechts eine Notiz mit rotem Faden neben dem Text">
+      <div class="side">
+        <b class="logo">Blood Notes</b>
+        <span class="search">suche <i>strg+k</i></span>
+        <span class="note on"><b>Ideen Garten</b><i>Ideen und Pläne für den Garten</i></span>
+        <span class="note"><b>Einkaufsliste</b><i>Samen, Erde, Holz</i></span>
+        <span class="note"><b>Kompost</b><i>Aufbau und Materialien</i></span>
+      </div>
+      <div class="doc">
+        <b class="dh" data-md="# Ideen Garten">Ideen Garten</b>
+        <span data-md="Ein neues Hochbeet und **frische Kräuter**.">Ein neues Hochbeet und <strong>frische Kräuter</strong>.</span>
+        <b class="dh" data-md="## Hochbeet">Hochbeet</b>
+        <span class="done" data-md="- [x] Standort festlegen">Standort festlegen</span>
+        <span class="done" data-md="- [x] Material besorgen">Material besorgen</span>
+        <span class="open" data-md="- [ ] Bauanleitung prüfen">Bauanleitung prüfen</span>
+        <b class="dh now" data-md="## Kräuter">Kräuter</b>
+        <span data-md="Erde und **Kompost** mischen">Erde und <i>**</i>Kompost<i>**</i> mischen<em></em></span>
+      </div>
+    </div>
+    <figcaption>Entwurf, noch kein Bildschirmfoto. Der rote Faden hat an jeder Überschrift einen Knoten, ein Klick springt dorthin.</figcaption>
+  </figure>
+</section>
+
+<section id="bauen" class="knot">
+  <h2>Selbst bauen</h2>
+  <p>Unter Windows 10 oder 11 brauchst du <a href="https://github.com/anomalyco/blood">Blood 0.0.30</a>, LLVM und die Visual Studio Build Tools. Die Pakete für Linux stehen in der <a href="https://github.com/exclude-barrier/blood-notes/blob/main/README.de.md">README</a>.</p>
+  <pre tabindex="0"><code>git clone https://github.com/exclude-barrier/blood-notes
+cd blood-notes
+blood test
+blood build --release blood_notes.main -o blood-notes.exe
+# Linux: -o blood-notes</code></pre>
+  <p class="quiet">Blood ist pre-alpha und unter Windows experimentell. Unter Linux ist die App bisher nur automatisch auf Ubuntu 24.04 getestet. Halte von wichtigen Notizen eine eigene Kopie.</p>
+</section>
+
+<section id="lizenz" class="knot">
+  <h2>Lizenz</h2>
+  <p>Blood Notes ist quelloffen unter der <a href="https://github.com/exclude-barrier/blood-notes/blob/main/LICENSE">MIT-Lizenz</a>. Das Projekt ist unabhängig und gehört nicht zu Anomaly, den Entwicklern der Sprache Blood.</p>
+  <p class="quiet">Diese Seite setzt keine Cookies und lädt nichts von fremden Servern. Schriften: OpenMono Kinky und Anton, beide unter der <a href="/fonts/OFL.txt">SIL Open Font License</a>.</p>
+</section>
+
+</main>
+</body>
+</html>

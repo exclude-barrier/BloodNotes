@@ -38,3 +38,7 @@ Teile für 0.2 liegen in Kopien unter `%TEMP%` und sind noch nicht eingebaut:
 - `bn-store`: `vault.blood`. Der Übernahmetest kompiliert nicht (`vault_tests.blood:69`, `Vec<Note>` angeben). Es fehlen Abbruchtest der Übernahme, Fuzz-Test und automatisches Sichern.
 
 Der neue Code muss auch unter Linux laufen.
+
+## Website
+
+Der Quelltext liegt in `website/`: `public/` sind die Seiten (Englisch unter `/`, Deutsch unter `/de/`), `compose.yaml` startet nginx hinter dem Nginx Proxy Manager. `blood.js` zeichnet Titel, Faden und Becken, `demo.js` die schreibende Notiz. Nach Änderungen an CSS oder JS die Zahl hinter `?v=` in beiden `index.html` erhöhen, weil der Proxy diese Dateien zwischenspeichert. Ein Push aktualisiert nur GitHub, nicht den Server.
