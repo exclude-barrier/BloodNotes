@@ -1,0 +1,79 @@
+namespace blood_notes
+
+fn sample_note(id: u64, title: str, body: str, modified: i64) -> Note {
+    Note {
+        id,
+        title: title.clone(),
+        body: body.clone(),
+        tags: Vec.new<str>(),
+        created: modified,
+        modified,
+    }
+}
+
+fn sample_notes() -> Vec<Note> {
+    let notes = Vec.new<Note>()
+    notes.push(sample_note(1, "Milch", "", 10))
+    notes.push(sample_note(2, "Anderes", "milch im Text", 20))
+    let tagged = sample_note(3, "Einkauf", "", 30)
+    tagged.tags.push("Milch")
+    notes.push(tagged)
+    notes
+}
+
+test "title validation rejects blank titles" {
+    assert !validate_title("")
+    assert !validate_title("   ")
+    assert validate_title("Notiz")
+    assert validate_title("Grüße ✓")
+}
+
+test "tags are trimmed and deduplicated" {
+    let tags = parse_tags(" b, a, b, ,a ")
+    assert tags.len() == 2
+    assert tags[0] == "b"
+    assert tags[1] == "a"
+}
+
+test "search covers title body and tags case-insensitively" {
+    let notes = sample_notes()
+    assert search(notes.view_of(), "MILCH").len() == 3
+}
+
+test "empty search returns every note" {
+    let notes = sample_notes()
+    assert search(notes.view_of(), "").len() == 3
+}
+
+test "search ignores case for umlauts" {
+    let notes = [sample_note(1, "Äpfel", "", 10)]
+    assert search(notes, "äPFEL").len() == 1
+}
+
+test "search ignores surrounding spaces" {
+    let notes = sample_notes()
+    assert search(notes.view_of(), " milch ").len() == 3
+    assert search(notes.view_of(), "  ").len() == 3
+}
+
+test "search without a match is empty" {
+    let notes = sample_notes()
+    assert search(notes.view_of(), "xyz").len() == 0
+}
+
+test "notes are sorted by modified descending" {
+    let sorted = sort_by_modified(sample_notes())
+    assert sorted[0].id == 3
+    assert sorted[1].id == 2
+    assert sorted[2].id == 1
+}
+
+test "next id comes from the store counter" {
+    let store = StoreFile { next_id: 42, notes: Vec.new<Note>() }
+    assert next_id(store) == 42
+}
+
+test "next id skips ids already in use" {
+    let store = StoreFile { next_id: 1, notes: sample_notes() }
+    assert next_id(store) == 4
+}

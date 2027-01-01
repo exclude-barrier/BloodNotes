@@ -1,0 +1,70 @@
+namespace blood_notes
+
+@derive(std.Json)
+pub struct Note {
+    id: u64,
+    title: str,
+    body: str,
+    tags: Vec<str>,
+    created: i64,
+    modified: i64,
+}
+
+@derive(std.Json)
+pub struct StoreFile {
+    next_id: u64,
+    notes: Vec<Note>,
+}
+
+pub fn validate_title(title: str) -> bool {
+    !title.trim().is_empty()
+}
+
+pub fn parse_tags(input: str) -> Vec<str> {
+    let tags = Vec.new<str>()
+    for part in input.split(",") {
+        let tag = part.trim()
+        if !tag.is_empty() && !tags.contains(tag) {
+            tags.push(tag.clone())
+        }
+    }
+    tags
+}
+
+priv fn contains_fold(text: str, needle: str) -> bool {
+    std.text.lower(text).contains(needle)
+}
+
+priv fn tags_contain(tags: [str], needle: str) -> bool {
+    for tag in tags {
+        if contains_fold(tag, needle) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn search(notes: [Note], query: str) -> Vec<Note> {
+    let found = Vec.new<Note>()
+    let needle = std.text.lower(query.trim())
+    for note in notes {
+        if needle.is_empty() || contains_fold(note.title, needle) || contains_fold(note.body, needle) || tags_contain(note.tags, needle) {
+            found.push(note.clone())
+        }
+    }
+    found
+}
+
+pub fn sort_by_modified(move notes: Vec<Note>) -> Vec<Note> {
+    notes.sort_by { a, b => b.modified.cmp(a.modified) }
+    notes
+}
+
+/// An id no note uses, even when an edited file carries a stale counter.
+pub fn next_id(store: StoreFile) -> u64 {
+    let id = store.next_id
+    for note in store.notes {
+        if note.id >= id { id = note.id + 1 }
+    }
+    id
+}

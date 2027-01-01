@@ -1,0 +1,41 @@
+namespace blood_notes
+
+priv extern service SessionEnd {
+    fn set_dirty(dirty: u8) -> u8 = "blood_notes_session_dirty"
+}
+
+priv fn sync_session_end(s: State) needs { SessionEnd } {
+    let _ = SessionEnd.set_dirty(if is_dirty(s) { 1u8 } else { 0u8 })
+}
+
+priv fn shell(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window_with(ui.app.MAIN, "Blood Notes", ui.app.WindowSpec {
+        kind: .Standard { initial_size: ui.Size { w: 900.0, h: 600.0 }, min: .Some(ui.Size { w: 640.0, h: 420.0 }) }
+    })
+    sh.on_close(.Close)
+}
+
+/// Exits with 0, or 2 when the window could not be opened.
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, ui.WindowHost, SessionEnd } {
+        let .Some(s) = open_state(default_path()) else { return 2u8 }
+        s.zone = std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        while r.next(
+            mut s,
+            shell,
+            { _w, s, mut v =>
+                sync_session_end(s)
+                draw(s, mut v)
+            },
+            { mut s, move msg, mut cmds =>
+                update(mut s, move msg, mut cmds)
+                sync_session_end(s)
+            },
+        ) {
+            if r.open_error_count() > 0 { return 2u8 }
+        }
+        0u8
+    }
+}

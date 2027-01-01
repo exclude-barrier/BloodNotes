@@ -1,0 +1,21 @@
+Package {
+    name: "blood_notes"
+    version: "0.1.0"
+    entry: "blood_notes.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.authority", source: .Blood }
+        Dep { name: "ui.doc", source: .Blood }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+    caps: [.Fs, .Env, .Clock]
+    // Kein zusätzliches Konsolenfenster neben der App.
+    ffi: Ffi {
+        symbols: ["blood_notes_session_dirty"]
+        windows: Link {
+            c_sources: ["win/session_end.c"]
+            libs: ["user32", "comctl32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}

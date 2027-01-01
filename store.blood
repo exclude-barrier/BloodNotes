@@ -1,0 +1,41 @@
+namespace blood_notes
+
+pub fn default_path() -> str needs { std.sys.Env } {
+    let override_path = std.sys.Env.var_non_empty("BLOOD_NOTES_PATH")
+    if override_path is .Some(path) {
+        return path
+    }
+    let local = std.sys.Env.var_non_empty("LOCALAPPDATA")
+    if local is .Some(base) {
+        let dir = std.path.join_in(std.path.host_flavor(), base, "Blood-Notes")
+        return std.path.join_in(std.path.host_flavor(), dir, "notes.json")
+    }
+    "notes.json"
+}
+
+pub fn load(path: str) -> StoreFile needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !std.sys.Fs.exists(path)? {
+        return StoreFile { next_id: 1, notes: [] }
+    }
+    let text = std.sys.Fs.read_text(path)?
+    std.json.decode<StoreFile>(text)?
+}
+
+pub fn save(path: str, store: StoreFile) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = std.path.parent_in(std.path.host_flavor(), path) ?? ""
+    if !parent.is_empty() {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+    if std.sys.Fs.exists(path)? {
+        let _ = std.sys.Fs.copy_file(path, "${path}.bak")?
+    }
+    // Flushes before the atomic rename, so a power cut leaves the old or the new file.
+    std.sys.write_text(path, std.json.encode(store))?
+}
+
+/// Whether the file at `path` still holds `store`. A missing file counts as unchanged.
+pub fn unchanged(path: str, store: StoreFile) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return true }
+    let on_disk: Option<StoreFile> = try load(path)
+    if on_disk is .Some(found) { std.json.encode(found) == std.json.encode(store) } else { false }
+}

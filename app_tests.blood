@@ -1,0 +1,358 @@
+namespace blood_notes
+
+fn test_note(id: u64, title: str, body: str, modified: i64) -> Note {
+    Note {
+        id,
+        title: title.clone(),
+        body: body.clone(),
+        tags: [],
+        created: modified - 1,
+        modified,
+    }
+}
+
+fn test_store() -> StoreFile {
+    StoreFile { next_id: 3, notes: [test_note(1, "Erste", "Text", 10), test_note(2, "Zweite", "Mehr", 5)] }
+}
+
+fn empty_store() -> StoreFile { StoreFile { next_id: 7, notes: [] } }
+
+fn send(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Clock } {
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, move msg, mut cmds)
+}
+
+fn on_test(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.sys.Clock } {
+    update(mut s, move msg, mut cmds)
+    move cmds
+}
+
+fn open_scene(s: State, mut sh: ui.FakeShell) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(256u64, 900.0, 600.0)
+    w.prefer(.Instant)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    move w
+}
+
+test "the newest note is selected at start" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let store = StoreFile { next_id: 3, notes: [test_note(1, "Alt", "", 5), test_note(2, "Neu", "", 10)] }
+        let assert .Some(s) = initial_state("/notes.json", store)
+        assert s.selected_id == .Some(2)
+        assert s.draft_title == "Neu"
+    }
+}
+
+test "select loads the saved draft" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .Select(2))
+        assert s.selected_id == .Some(2)
+        assert s.draft_title == "Zweite"
+        assert s.body.text() == "Mehr"
+        assert !is_dirty(s)
+    }
+}
+
+test "new clears the draft without changing saved notes" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .New)
+        assert s.selected_id is .None
+        assert s.draft_title.is_empty()
+        assert s.body.is_empty()
+        assert s.store.notes.len() == 2
+    }
+}
+
+test "switching notes with unsaved changes asks first" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .TitleChange("Entwurf"))
+        send(mut s, .Select(2))
+        assert s.pending is .Discard(.Select(2))
+        assert s.draft_title == "Entwurf"
+        send(mut s, .Cancel)
+        assert s.pending is .None
+        assert s.selected_id == .Some(1)
+        assert s.draft_title == "Entwurf"
+        send(mut s, .Select(2))
+        send(mut s, .Confirm)
+        assert s.pending is .None
+        assert s.selected_id == .Some(2)
+        assert s.draft_title == "Zweite"
+    }
+}
+
+test "closing quits only when nothing is unsaved or discard is confirmed" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        let clean = ui.Cmds.new<Msg>()
+        update(mut s, .Close, mut clean)
+        assert clean.len() == 1
+
+        send(mut s, .TagsChange("neu"))
+        let dirty = ui.Cmds.new<Msg>()
+        update(mut s, .Close, mut dirty)
+        assert dirty.is_empty()
+        assert s.pending is .Discard(.Close)
+        update(mut s, .Confirm, mut dirty)
+        assert dirty.len() == 1
+    }
+}
+
+test "save rejects a blank title without writing" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", empty_store())
+        send(mut s, .TitleChange("   "))
+        send(mut s, .Save)
+        assert s.status == "Titel darf nicht leer sein."
+        assert !std.sys.Fs.exists("/notes.json")?
+    }
+}
+
+test "save creates a note with the next id and parsed tags" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", empty_store())
+        send(mut s, .TitleChange("Einkauf"))
+        send(mut s, .TagsChange(" a, b, a "))
+        std.sys.Clock.Test.advance(std.time.seconds(5))
+        send(mut s, .Save)
+        assert s.status == "Gespeichert."
+        assert s.selected_id == .Some(7)
+        assert !is_dirty(s)
+        let loaded = load("/notes.json")?
+        assert loaded.next_id == 8
+        assert loaded.notes.len() == 1
+        assert loaded.notes[0].id == 7
+        assert loaded.notes[0].title == "Einkauf"
+        assert loaded.notes[0].modified == 5
+        assert loaded.notes[0].tags.len() == 2
+    }
+}
+
+test "save edits the selected note and keeps its id and creation time" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .TitleChange("Geändert"))
+        std.sys.Clock.Test.advance(std.time.seconds(20))
+        send(mut s, .Save)
+        let loaded = load("/notes.json")?
+        assert loaded.notes.len() == 2
+        assert loaded.notes[0].id == 1
+        assert loaded.notes[0].created == 9
+        assert loaded.notes[0].modified == 20
+        assert loaded.notes[0].title == "Geändert"
+    }
+}
+
+test "a failed save keeps the draft and the previous store" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.make_dir_all("/notes.json")?
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .TitleChange("Entwurf"))
+        send(mut s, .Save)
+        assert s.status.starts_with("Speichern fehlgeschlagen")
+        assert s.store.notes[0].title == "Erste"
+        assert s.draft_title == "Entwurf"
+        assert is_dirty(s)
+    }
+}
+
+test "an unreadable file opens a locked window and is never overwritten" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.write_text("/notes.json", "{broken")?
+        let assert .Some(s) = open_state("/notes.json")
+        assert s.locked
+        send(mut s, .TitleChange("Neu"))
+        send(mut s, .Save)
+        assert std.sys.Fs.read_text("/notes.json")? == "{broken"
+        assert !std.sys.Fs.exists("/notes.json.bak")?
+        assert s.status.contains("gesperrt")
+    }
+}
+
+test "delete asks for confirmation and cancel keeps the note" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .Confirm)
+        assert s.store.notes.len() == 2
+        send(mut s, .Delete)
+        assert s.pending is .Delete(1)
+        assert s.store.notes.len() == 2
+        send(mut s, .Cancel)
+        assert s.pending is .None
+        assert s.store.notes.len() == 2
+    }
+}
+
+test "confirm delete removes and saves the note" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .Delete)
+        send(mut s, .Confirm)
+        assert s.selected_id is .None
+        assert s.draft_title.is_empty()
+        let loaded = load("/notes.json")?
+        assert loaded.notes.len() == 1
+        assert loaded.notes[0].id == 2
+    }
+}
+
+test "typing in the drawn editor keeps line breaks and ctrl+s saves them" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        let sh = ui.FakeShell {}
+        let w = open_scene(s, mut sh)
+        let body = ui.key("stage").child("root").child("content").child("editor").child(body_key(s))
+        w.input_with(mut s, ui.Input.Focus { id: body }, draw, on_test)
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 'a' } }, draw, on_test)
+        w.input_with(mut s, ui.Input.Key { key: .Enter }, draw, on_test)
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 'b' } }, draw, on_test)
+        assert s.body.text().contains("a\nb")
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 's' }, mods: ui.Mods { cmd: true } }, draw, on_test)
+        assert load("/notes.json")?.notes[0].body.contains("a\nb")
+    }
+}
+
+test "the drawn dialog covers the window and escape cancels it" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .Delete)
+        let sh = ui.FakeShell {}
+        let w = open_scene(s, mut sh)
+        let scrim = ui.key("stage").child("dialog")
+        let assert .Some(row) = w.slab.shown.find(scrim)
+        let box = w.slab.shown.presented[row]
+        assert box.x == 0.0 && box.y == 0.0 && box.w == 900.0 && box.h == 600.0
+        w.input_with(mut s, ui.Input.Key { key: .Escape }, draw, on_test)
+        assert s.pending is .None
+        assert s.store.notes.len() == 2
+    }
+}
+
+fn click(mut w: ui.Scene<Msg>, mut s: State, mut sh: ui.FakeShell, id: ui.Id) needs { std.sys.Fs, std.sys.Clock, std.test.Asserts } {
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let assert .Some(row) = w.slab.shown.find(id)
+    let x = w.slab.shown.presented[row].x + 4.0
+    let y = w.slab.shown.presented[row].y + 4.0
+    w.input_with(mut s, ui.Input.Down { x, y }, draw, on_test)
+    w.input_with(mut s, ui.Input.Up { x, y }, draw, on_test)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+test "clicking through the window guards drafts, deletes and searches" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        let sh = ui.FakeShell {}
+        let w = open_scene(s, mut sh)
+        let root = ui.key("stage").child("root")
+        let list = root.child("content").child("list")
+        let actions = root.child("content").child("editor").child("actions")
+        let choices = ui.key("stage").child("dialog").child("center").child("middle").child("panel").child("choices")
+
+        send(mut s, .TitleChange("Entwurf"))
+        w.invalidate()
+        click(mut w, mut s, mut sh, list.child("note-2"))
+        assert s.pending is .Discard(.Select(2))
+        // A click behind the dialog only dismisses it.
+        click(mut w, mut s, mut sh, actions.child("save"))
+        assert !std.sys.Fs.exists("/notes.json")?
+        assert s.pending is .None
+        assert s.draft_title == "Entwurf"
+        click(mut w, mut s, mut sh, list.child("note-2"))
+        click(mut w, mut s, mut sh, choices.child("confirm"))
+        assert s.selected_id == .Some(2)
+
+        click(mut w, mut s, mut sh, actions.child("delete"))
+        click(mut w, mut s, mut sh, choices.child("confirm"))
+        assert load("/notes.json")?.notes.len() == 1
+
+        send(mut s, .Search("ERSTE"))
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        assert w.slab.shown.find(list.child("note-1")) is .Some(_)
+        send(mut s, .Search("xyz"))
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        assert w.slab.shown.find(list.child("note-1")) is .None
+        assert w.slab.shown.find(list.child("empty")) is .Some(_)
+    }
+}
+
+test "a new note never replaces an existing one when next_id is stale" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", StoreFile { next_id: 1, notes: [test_note(1, "Erste", "Text", 10)] })
+        send(mut s, .New)
+        send(mut s, .TitleChange("Neu"))
+        send(mut s, .Save)
+        let loaded = load("/notes.json")?
+        assert loaded.notes.len() == 2
+        assert loaded.notes[0].title == "Erste"
+        assert loaded.notes[1].id == 2
+        assert loaded.next_id == 3
+    }
+}
+
+test "saving refuses to overwrite a file changed by someone else" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        save("/notes.json", test_store())?
+        let assert .Some(first) = open_state("/notes.json")
+        let assert .Some(second) = open_state("/notes.json")
+        send(mut first, .TitleChange("Von Fenster 1"))
+        send(mut first, .Save)
+        send(mut second, .TitleChange("Von Fenster 2"))
+        send(mut second, .Save)
+        assert load("/notes.json")?.notes[0].title == "Von Fenster 1"
+        assert second.status.starts_with("Speichern fehlgeschlagen")
+        assert second.draft_title == "Von Fenster 2"
+        // The window that wrote last may keep saving.
+        send(mut first, .TitleChange("Nochmal"))
+        send(mut first, .Save)
+        assert load("/notes.json")?.notes[0].title == "Nochmal"
+    }
+}
+
+test "editing after a save no longer claims to be saved" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let assert .Some(s) = initial_state("/notes.json", test_store())
+        send(mut s, .Save)
+        assert status_line(s) == "Gespeichert."
+        send(mut s, .TitleChange("Anders"))
+        assert status_line(s) == "Nicht gespeichert"
+    }
+}
+
+test "the lock notice stays visible while editing" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.write_text("/notes.json", "{broken")?
+        let assert .Some(s) = open_state("/notes.json")
+        send(mut s, .TitleChange("Anders"))
+        assert status_line(s).contains("gesperrt")
+    }
+}
+
+test "an absurd timestamp does not crash drawing" {
+    let assert .Some(s) = initial_state("/notes.json", StoreFile { next_id: 2, notes: [test_note(1, "Alt", "", 1_798_825_262_000)] })
+    let sh = ui.FakeShell {}
+    let w = open_scene(s, mut sh)
+    assert w.slab.shown.find(ui.key("stage").child("root").child("content").child("list").child("note-1")) is .Some(_)
+}
+
+test "long titles and the lock notice stay inside the smallest window" {
+    let long = "Ein sehr langer Titel ohne Ende "
+    let assert .Some(s) = initial_state("/notes.json", StoreFile { next_id: 2, notes: [test_note(1, std.text.repeat(long, 8), "", 10)] })
+    s.locked = true
+    s.status = std.text.repeat(long, 8)
+    let sh = ui.FakeShell {}
+    let w = ui.Scene.open<Msg>(256u64, 640.0, 420.0)
+    w.prefer(.Instant)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let content = ui.key("stage").child("root").child("content")
+    let assert .Some(a) = w.slab.shown.find(content.child("editor").child("status"))
+    let st = w.slab.shown.presented[a]
+    let assert .Some(b) = w.slab.shown.find(content.child("list").child("note-1").child("title"))
+    let ti = w.slab.shown.presented[b]
+    std.test.assert_msg(st.x + st.w <= 621.0 && st.y + st.h <= 401.0, "status x=${st.x} y=${st.y} w=${st.w} h=${st.h}")
+    std.test.assert_msg(ti.x + ti.w <= 281.0, "title x=${ti.x} w=${ti.w} h=${ti.h}")
+}

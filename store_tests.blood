@@ -1,0 +1,76 @@
+namespace blood_notes
+
+test "missing file loads an empty store" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("notes-missing")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root: str = std.r#test.TempDir.path(td)
+        let path: str = "$root/notes.json"
+        let store = load(path)?
+        assert store.next_id == 1
+        assert store.notes.len() == 0
+    }
+}
+
+test "notes survive a JSON save and load round trip" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("notes-roundtrip")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root: str = std.r#test.TempDir.path(td)
+        let path: str = "$root/nested/notes.json"
+        let note = Note {
+            id: 1,
+            title: "Grüße ✓",
+            body: "Text",
+            tags: [],
+            created: 10,
+            modified: 20,
+        }
+        note.tags.push("Einkauf")
+        let notes = Vec.new<Note>()
+        notes.push(note)
+        let store = StoreFile { next_id: 2, notes }
+        save(path, store)?
+        let loaded = load(path)?
+        assert loaded.next_id == 2
+        assert loaded.notes.len() == 1
+        assert loaded.notes[0].title == "Grüße ✓"
+        assert loaded.notes[0].tags[0] == "Einkauf"
+    }
+}
+
+test "invalid JSON is reported without replacing the file" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("notes-invalid")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root: str = std.r#test.TempDir.path(td)
+        let path: str = "$root/notes.json"
+        std.sys.write_text(path, "{broken")?
+        let result: Option<StoreFile> = try load(path)
+        assert result is .None
+        assert std.sys.Fs.read_text(path)? == "{broken"
+    }
+}
+
+test "saving again keeps the previous file as backup" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("notes-backup")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root: str = std.r#test.TempDir.path(td)
+        let path: str = "$root/notes.json"
+        let first = StoreFile { next_id: 2, notes: [] }
+        save(path, first)?
+        let second = StoreFile { next_id: 3, notes: [] }
+        save(path, second)?
+        assert std.sys.Fs.exists("${path}.bak")?
+        let backup = load("${path}.bak")?
+        assert backup.next_id == 2
+    }
+}
+
+test "path override is honored" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOOD_NOTES_PATH", "C:\\notes\\test.json")
+        assert default_path() == "C:\\notes\\test.json"
+    }
+}

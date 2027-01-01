@@ -1,0 +1,335 @@
+namespace blood_notes
+
+/// What to do once the unsaved draft may be discarded.
+@derive(Copy)
+pub enum Next { Select(u64), New, Close }
+
+/// The question the dialog is asking.
+@derive(Copy)
+pub enum Pending { None, Discard(Next), Delete(u64) }
+
+pub enum Msg {
+    Select(u64),
+    New,
+    Save,
+    Delete,
+    Close,
+    Confirm,
+    Cancel,
+    Search(str),
+    TitleChange(str),
+    BodyChange(ui.EditorChange),
+    TagsChange(str),
+}
+
+pub struct State {
+    pub store: StoreFile,
+    pub path: str,
+    pub query: str,
+    pub selected_id: Option<u64>,
+    pub draft_title: str,
+    pub body: ui.SharedDocument,
+    pub body_pane: ui.authority.Owner,
+    /// Counts opened drafts: every draft gets its own document id, so undo never crosses notes.
+    pub draft_no: u64,
+    pub draft_tags: str,
+    pub pending: Pending,
+    pub status: str,
+    /// The notes file could not be read; saving would destroy it.
+    pub locked: bool,
+    // shortcut: one UTC offset for all dates, resolve it per note if daylight saving matters
+    pub zone: i64,
+}
+
+// The app has one window, and both `ui.Scene.open` and `ui.app.Runner` number it 1.
+priv const WINDOW: u64 = 1
+
+pub fn body_key(s: State) -> str { "body-${s.draft_no}" }
+
+priv fn open_body(no: u64, text: str) -> Option<(ui.SharedDocument, ui.authority.Owner)> {
+    let doc = ui.SharedDocument.new(ui.key("body-${no}"), text.clone(), ui.doc.HistoryLimit {}, 1)?
+    let pane = doc.mount(ui.key("pane"), WINDOW)?
+    .Some((move doc, pane))
+}
+
+priv fn find_note(notes: [Note], id: u64) -> Option<u64> {
+    for i in 0..notes.len() {
+        if notes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn tags_text(tags: Vec<str>) -> str { std.text.join(tags, ", ") }
+
+pub fn is_dirty(s: State) -> bool {
+    if s.selected_id is .Some(id) && find_note(s.store.notes.view_of(), id) is .Some(i) {
+        return s.draft_title != s.store.notes[i].title
+            || s.body.text() != s.store.notes[i].body
+            || s.draft_tags != tags_text(s.store.notes[i].tags)
+    }
+    !s.draft_title.is_empty() || !s.body.is_empty() || !s.draft_tags.is_empty()
+}
+
+priv fn open_draft(mut s: State, selected: Option<u64>, title: str, body: str, tags: str) {
+    let .Some(opened) = open_body(s.draft_no + 1, body) else {
+        s.status = "Notiz konnte nicht geöffnet werden."
+        return
+    }
+    let (doc, pane) = move opened
+    s.draft_no += 1
+    s.body = move doc
+    s.body_pane = pane
+    s.selected_id = selected
+    s.draft_title = title.clone()
+    s.draft_tags = tags.clone()
+    s.status = ""
+}
+
+priv fn select_note(mut s: State, id: u64) {
+    let .Some(i) = find_note(s.store.notes.view_of(), id) else { return }
+    let note = s.store.notes[i].clone()
+    open_draft(mut s, .Some(id), note.title, note.body, tags_text(note.tags))
+}
+
+pub fn initial_state(path: str, store: StoreFile) -> Option<State> {
+    let (doc, pane) = open_body(0, "")?
+    let s = State {
+        store: store.clone(),
+        path: path.clone(),
+        query: "",
+        selected_id: .None,
+        draft_title: "",
+        body: move doc,
+        body_pane: pane,
+        draft_no: 0,
+        draft_tags: "",
+        pending: .None,
+        status: "",
+        locked: false,
+        zone: 0,
+    }
+    let sorted = sort_by_modified(store.notes.clone())
+    if sorted.len() > 0 { select_note(mut s, sorted[0].id) }
+    .Some(move s)
+}
+
+/// Opens the notes at `path`. An unreadable file yields a locked, empty window.
+pub fn open_state(path: str) -> Option<State> needs { std.sys.Fs } {
+    let loaded: Option<StoreFile> = try load(path)
+    if loaded is .Some(store) { return initial_state(path, store) }
+    let s = initial_state(path, StoreFile { next_id: 1, notes: [] })?
+    s.locked = true
+    s.status = locked_text(path)
+    .Some(move s)
+}
+
+priv fn locked_text(path: str) -> str {
+    "Notizdatei nicht lesbar, Speichern ist gesperrt: ${path}"
+}
+
+/// Writes `next` and adopts it only when the write succeeded.
+priv fn commit(mut s: State, move next: StoreFile, failure: str) -> bool needs { std.sys.Fs } {
+    if s.locked {
+        s.status = locked_text(s.path)
+        return false
+    }
+    let error: Option<str> = try {
+        if unchanged(s.path, s.store)? {
+            save(s.path, next)?
+            .None
+        } else {
+            .Some("Die Datei wurde außerhalb geändert. Text kopieren und App neu starten.")
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => .Some("${kind}")
+    }
+    if error is .Some(reason) {
+        s.status = "${failure}: ${reason}"
+        return false
+    }
+    s.store = move next
+    true
+}
+
+priv fn save_note(mut s: State) needs { std.sys.Fs, std.sys.Clock } {
+    if !validate_title(s.draft_title) {
+        s.status = "Titel darf nicht leer sein."
+        return
+    }
+    let now: i64 = std.time.wall_ns() / 1_000_000_000
+    let next = s.store.clone()
+    let id = s.selected_id ?? next_id(next)
+    let tags = parse_tags(s.draft_tags)
+    let tags_shown = tags_text(tags)
+    if find_note(next.notes.view_of(), id) is .Some(i) {
+        next.notes[i].title = s.draft_title.clone()
+        next.notes[i].body = s.body.text().to_owned()
+        next.notes[i].tags = move tags
+        next.notes[i].modified = now
+    } else {
+        next.next_id = id + 1
+        next.notes.push(Note {
+            id,
+            title: s.draft_title.clone(),
+            body: s.body.text().to_owned(),
+            tags: move tags,
+            created: now,
+            modified: now,
+        })
+    }
+    if commit(mut s, move next, "Speichern fehlgeschlagen") {
+        s.selected_id = .Some(id)
+        s.draft_tags = tags_shown
+        s.status = "Gespeichert."
+    }
+}
+
+priv fn delete_note(mut s: State, id: u64) needs { std.sys.Fs } {
+    let .Some(i) = find_note(s.store.notes.view_of(), id) else { return }
+    let next = s.store.clone()
+    let _ = next.notes.try_remove(i)
+    if commit(mut s, move next, "Löschen fehlgeschlagen") {
+        open_draft(mut s, .None, "", "", "")
+        s.status = "Gelöscht."
+    }
+}
+
+priv fn go(mut s: State, next: Next, mut cmds: ui.Cmds<Msg>) {
+    match next {
+        .Select(id) => select_note(mut s, id),
+        .New => open_draft(mut s, .None, "", "", ""),
+        .Close => cmds.quit(),
+    }
+}
+
+priv fn leave_draft(mut s: State, move next: Next, mut cmds: ui.Cmds<Msg>) {
+    if is_dirty(s) { s.pending = .Discard(move next) } else { go(mut s, next, mut cmds) }
+}
+
+pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Clock } {
+    match move msg {
+        .Select(id) => { if s.selected_id != .Some(id) { leave_draft(mut s, .Select(id), mut cmds) } }
+        .New => leave_draft(mut s, .New, mut cmds)
+        .Close => leave_draft(mut s, .Close, mut cmds)
+        .Save => save_note(mut s)
+        .Delete => { if s.selected_id is .Some(id) { s.pending = .Delete(id) } }
+        .Confirm => {
+            let pending = std.mem.replace(mut s.pending, .None)
+            match move pending {
+                .None => {}
+                .Discard(next) => go(mut s, next, mut cmds)
+                .Delete(id) => delete_note(mut s, id)
+            }
+        }
+        .Cancel => s.pending = .None
+        .Search(value) => s.query = move value
+        .TitleChange(value) => { s.draft_title = move value; s.status = "" }
+        .BodyChange(change) => { if s.body.apply_change(change) is .Some(_) { s.status = "" } }
+        .TagsChange(value) => { s.draft_tags = move value; s.status = "" }
+    }
+}
+
+pub fn status_line(s: State) -> str {
+    if s.locked { return locked_text(s.path) }
+    if s.status.is_empty() && is_dirty(s) { "Nicht gespeichert" } else { s.status.clone() }
+}
+
+priv fn input_style(mut v: ui.View<Msg>, key: str) -> ui.StyleId {
+    let t = ui.Theme.dark()
+    let id = v.scope_id().child(key)
+    v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, focus_for: id
+        bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border)
+    })
+}
+
+/// `secs` since 1970 as local date and time; empty for values outside 1970 to 2255.
+priv fn date_text(secs: i64, zone: i64) -> str {
+    if secs < 0 || secs > 9_000_000_000 { return "" }
+    std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: secs * 1_000_000_000 }, zone), "%d.%m.%Y %H:%M")
+}
+
+priv fn draw_list(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let muted = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let hover = ui.Color.over_srgb(t.surface, t.text, 0.06)
+    let plain = v.style(ui.Style { pad: ui.Insets.xy(10.0, 8.0), radius: 6.0, hover_bg: .Some(hover) })
+    let active = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 8.0), radius: 6.0
+        bg: .Some(ui.Color.over_srgb(t.surface, t.accent, 0.28))
+    })
+    let visible = sort_by_modified(search(s.store.notes.view_of(), s.query))
+    v.scroll("list", ui.Box { w: .Fixed(260.0), h: .Fill, gap: 2.0 }) { mut v =>
+        if visible.is_empty() {
+            v.text("empty", if s.query.is_empty() { "Noch keine Notizen" } else { "Keine Treffer" }, muted)
+        }
+        for note in visible {
+            let style = if s.selected_id == .Some(note.id) { active } else { plain }
+            v.col("note-${note.id}", ui.Box { gap: 2.0, style }) { mut v =>
+                v.on_click(.Select(note.id))
+                v.text("title", note.title, ui.StyleId.none())
+                v.text("date", date_text(note.modified, s.zone), muted)
+            }
+        }
+    }
+}
+
+priv fn draw_editor(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let muted = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(t.muted) })
+    v.col("editor", ui.Box { w: .Fill, h: .Fill, gap: 6.0 }) { mut v =>
+        v.text("title-label", "Titel", muted)
+        let title_st = input_style(mut v, "title")
+        v.field("title", "Titel", s.draft_title, ui.FieldSpec { style: title_st }) { move x => .TitleChange(move x) }
+        v.text("body-label", "Text", muted)
+        let key = body_key(s)
+        let body_st = input_style(mut v, key)
+        v.editor(key, "Text", s.body, s.body_pane, ui.EditorSpec { h: .Fill, style: body_st }) { move c => .BodyChange(move c) }
+        v.text("tags-label", "Tags (mit Komma trennen)", muted)
+        let tags_st = input_style(mut v, "tags")
+        v.field("tags", "Tags", s.draft_tags, ui.FieldSpec { style: tags_st }) { move x => .TagsChange(move x) }
+        v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "save", "Speichern", ui.kit.ButtonStyle { kind: .Primary, disabled: s.locked }, .Dark, .Save)
+            ui.kit.button(mut v, "delete", "Löschen", ui.kit.ButtonStyle { kind: .Danger, disabled: s.selected_id is .None }, .Dark, .Delete)
+        }
+        v.text("status", status_line(s), muted)
+    }
+}
+
+priv fn draw_dialog(s: State, mut v: ui.View<Msg>) {
+    let (title, confirm) = match s.pending {
+        .None => return
+        .Discard(_) => ("Ungespeicherte Änderungen verwerfen?", "Verwerfen")
+        .Delete(_) => ("Notiz wirklich löschen?", "Endgültig löschen")
+    }
+    ui.kit.dialog(mut v, "dialog", true, title, .Dark, .Cancel) { mut v =>
+        v.row("choices", ui.Box { gap: 8.0, justify: .End }) { mut v =>
+            ui.kit.button(mut v, "cancel", "Abbrechen", ui.kit.ButtonStyle {}, .Dark, .Cancel)
+            ui.kit.button(mut v, "confirm", confirm, ui.kit.ButtonStyle { kind: .Danger }, .Dark, .Confirm)
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(20.0) })
+    let heading = v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD) })
+    v.stack("stage", ui.Box.fill()) { mut v =>
+        v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: root }) { mut v =>
+            v.key(.Char { ch: 'n' }, ui.Mods { cmd: true }, .New)
+            v.key(.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
+            v.row("header", ui.Box { align: .Center }) { mut v =>
+                v.text("heading", "Blood Notes", heading)
+                v.space()
+                ui.kit.button(mut v, "new", "Neue Notiz", ui.kit.ButtonStyle {}, .Dark, .New)
+            }
+            let search_st = input_style(mut v, "search")
+            v.field("search", "Suche", s.query, ui.FieldSpec { style: search_st }) { move x => .Search(move x) }
+            v.row("content", ui.Box { w: .Fill, h: .Fill, gap: 16.0 }) { mut v =>
+                draw_list(s, mut v)
+                draw_editor(s, mut v)
+            }
+        }
+        draw_dialog(s, mut v)
+    }
+}
