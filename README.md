@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="https://bloodnotes.cloudfiebig.de/">Website</a> · <a href="#build-and-run">Build</a> · <a href="#what-is-next">What is next</a>
+  <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="https://bloodnotes.app/">Website</a> · <a href="#build-and-run">Build</a> · <a href="#what-is-next">What is next</a>
 </p>
 
 <p align="center">A small native notes app, written in <a href="https://github.com/anomalyco/blood">Blood
